@@ -1,4 +1,5 @@
 # Expanded Colour Picker
+<img width="1019" height="800" alt="Screenshot 2026-09-27 134852" src="https://github.com/user-attachments/assets/17354088-d8c6-46b2-9091-4f40bd7a6b11" />
 
 Version **0.6.10** · Windows x64 · Two Point Museum
 
