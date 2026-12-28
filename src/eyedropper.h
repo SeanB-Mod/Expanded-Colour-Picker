@@ -118,7 +118,7 @@ static void eyeAttach(){
     eyeTexture=api.object_new(klass("UnityEngine","Texture2D"));hold(eyeTexture);int n=2;void* ctor[]={&n,&n};call(eyeTexture,".ctor",2,ctor);
     bool discard=true;void* load[]={eyeTexture,bytes,&discard};
     if(!boolean(invoke(typed(klass("UnityEngine","ImageConversion"),"LoadImage",3,1,"System.Byte[]"),nullptr,load))){failed=true;return;}
-    set(eyeTexture,"set_filterMode",1);
+    // Use the texture's default filter. The v14 native setter can fault here after LoadImage.
     Rect bounds{0,0,static_cast<float>(integer(call(eyeTexture,"get_width"))),static_cast<float>(integer(call(eyeTexture,"get_height")))};V2 pivot{.5f,.5f};
     void* create[]={eyeTexture,&bounds,&pivot};eyeSprite=invoke(typed(klass("UnityEngine","Sprite"),"Create",3,0,"UnityEngine.Texture2D"),nullptr,create);hold(eyeSprite);
     BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=eye_cursor_width;info.bmiHeader.biHeight=-eye_cursor_height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;

@@ -33,6 +33,7 @@
     "src/lifecycle.h",
     "src/palette_png.h",
     "src/palette_store.h",
+    "src/picker_cache.h",
     "src/probe.cpp",
     "src/swatches.h",
     "src/test_action_visuals.cpp",
@@ -44,6 +45,7 @@
     "src/test_palette_adapter.cpp",
     "src/test_palette_client.cpp",
     "src/test_palette_store.cpp",
+    "src/test_picker_cache.cpp",
     "src/test_tab_commit.cpp",
     "src/tooltips.h",
     "src/verify_ui_api.py"

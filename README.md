@@ -1,6 +1,8 @@
 # Expanded Colour Picker
 
-Version **0.6.10** · Windows x64 · Two Point Museum
+[Download v1.0.1](https://github.com/SeanB-Mod/Expanded-Colour-Picker/releases/tag/v1.0.1) · [Release notes](RELEASE_NOTES.md)
+
+Version **1.0.1** · Windows x64 · Two Point Museum
 
 Extends Choose Colour with 35 swatches in seven columns, an optional RGB/HEX panel and a one-shot screen eyedropper. Includes Ctrl activation, native-style tooltips and compatibility with Colourable Aquariums.
 
@@ -12,7 +14,7 @@ https://www.youtube.com/watch?v=9UautgWeQzo
 
 ## Installation
 
-Install the Two Point Museum Mod Loader separately. Close the game, then extract the release ZIP into the folder containing TPM.exe so the DLL lands in Mods. Add TPM-ColourPicker.dll once to the numbered [Mods] list in Mods/loader.ini if it is not already present. The other colour mod and Mod Engine are not required.
+Install TPM Mod Loader separately. For a local installation, build the DLL using [BUILD.md](BUILD.md), copy TPM-ColourPicker.dll into Mods and add it once to the numbered [Mods] list in Mods/loader.ini. Workshop installations use the DLL Mod folder.
 
 To update, replace only this mod's DLL while the game is closed. Preserve Mods/Saves. To uninstall, remove this mod's INI entry and DLL; keep its saved data if you may reinstall.
 
@@ -26,9 +28,9 @@ Extra swatches persist per save scope under Mods/Saves and are shared across mus
 
 ## Requirements and compatibility
 
-Requires an installed Windows x64 copy of Two Point Museum. This is an unofficial mod, not a macOS/Linux build or a Workshop-only installation. Game updates can change native APIs; validation is against the local retail game installation used on 27 September 2026. Game binaries and SDK dumps are not distributed.
+Windows x64 and TPM Mod Loader are required. Colourable Aquariums integration is optional.
 
-Each colour mod can run without the other. Both require a compatible native DLL loader; the approved predecessor was live-tested with the WinHTTP loader setup. This release has the packaged automated validation results and owner-confirmed in-game checks described in COMPATIBILITY.md.
+Uses the default eyedropper texture filter and reads managed colour values through boxed fields with size checks. The current release logs v1.0.1.
 
 ## Data and troubleshooting
 
@@ -42,6 +44,4 @@ See BUILD.md for reproducible build commands, VALIDATION.md for checks and RELEA
 
 ## Release status
 
-Centralize the Windows x64 IL2CPP array data layout in one documented helper. Retain the approved UI, palettes, tooltips and eyedropper behaviour; no function-key bindings are present.
-
-See COMPATIBILITY.md and GAME_BUILD.json. Licensing remains undecided; source availability is not a grant of an open-source licence.
+The rebuilt DLL passed all 11 bundled tests. The previous compatibility DLL worked in game. The version-labelled build needs an in-game smoke test.

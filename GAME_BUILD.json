@@ -1,17 +1,18 @@
 {
-  "checked": "2026-09-27",
+  "checked": "2026-12-28",
+  "version": "13.0.253786+2026-12-15.0002",
   "files": {
     "TPM.exe": {
-      "bytes": 682576,
-      "sha256": "e5cbc5f5b11034f63c1fd1fc1f70a9b578e33503c04f44be4ebea874636c1b28"
+      "bytes": 677968,
+      "sha256": "bde42e1017ee676e597beaf656dfe9fcbf6a9e2dc22892dd272492ddc2650daa"
     },
     "GameAssembly.dll": {
-      "bytes": 379076608,
-      "sha256": "52b6a29ca82fe1ad517367a3333b4bc2fd7d56d7831d0474b75b960e10fc66df"
+      "bytes": 374477392,
+      "sha256": "274507197122ca0f048c5f75b2dc7bd7d6fa9364c343971c0ad8572685a6972f"
     },
     "UnityPlayer.dll": {
-      "bytes": 33664936,
-      "sha256": "b407f9a487761668f89b40bcd41aaf9fe7ef18df86733d7b308196ae0d6d4c0f"
+      "bytes": 35777104,
+      "sha256": "1a0eecd8e6aa3d4b0b79dad36a315433d6548852ee821c3abc9f8c7001bc2bd3"
     }
   }
 }

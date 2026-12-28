@@ -1,7 +1,7 @@
 #pragma once
 #include <atomic>
 #include "il2cpp_array_layout.h"
-#include <map>
+#include "picker_cache.h"
 #include <cstdio>
 #include <cstring>
 
@@ -32,9 +32,13 @@ struct Api {
     void* (*type_get_object)(const void*);
     void* (*object_unbox)(void*);
     void (*field_get_value)(void*,const void*,void*);
+    void* (*field_get_value_object)(const void*,void*);
+    bool (*class_is_valuetype)(void*);
+    int (*class_value_size)(void*,unsigned*);
     void (*field_static_get_value)(const void*,void*);
     uintptr_t (*gchandle_new)(void*,bool);
     void (*gchandle_free)(uintptr_t);
+    void* (*gchandle_get_target)(uintptr_t);
     uintptr_t (*array_length)(void*);
     void* (*object_new)(void*);
     void* (*array_new)(void*,uintptr_t);
@@ -55,9 +59,33 @@ static const void *findAll=nullptr,*aliveMethod=nullptr,*idMethod=nullptr,*gameO
 static void* menuType=nullptr;
 static uintptr_t menuTypeHandle=0;
 static const void* swatchField=nullptr;
-static std::map<int,bool> previous;
+static PickerCache<128> pickerCache;
+static ULONGLONG nextDiscovery=0;
+static bool discoveryRequested=false;
 static unsigned attempts=0;
 static bool initialized=false,failed=false;
+
+// Diagnostic timing only: one aggregate line per 30 seconds; no per-frame logs.
+struct DiscoveryTiming {
+    LARGE_INTEGER started{};
+    static unsigned long long calls,total,max;
+    DiscoveryTiming(){QueryPerformanceCounter(&started);}
+    ~DiscoveryTiming(){
+        LARGE_INTEGER finished{},frequency{};QueryPerformanceCounter(&finished);QueryPerformanceFrequency(&frequency);
+        if(frequency.QuadPart<=0)return;
+        auto micros=static_cast<unsigned long long>((finished.QuadPart-started.QuadPart)*1000000/frequency.QuadPart);
+        ++calls;total+=micros;if(micros>max)max=micros;
+    }
+};
+unsigned long long DiscoveryTiming::calls=0,DiscoveryTiming::total=0,DiscoveryTiming::max=0;
+static void reportDiscoveryTiming(ULONGLONG now){
+    static ULONGLONG previous=0;if(!previous){previous=now;return;}
+    if(now-previous<30000)return;
+    char line[256];snprintf(line,sizeof(line),"PROFILE discovery: elapsed_ms=%llu scans=%llu total_us=%llu max_us=%llu; scope=full menu discovery, excludes drawer update.\r\n",
+        static_cast<unsigned long long>(now-previous),DiscoveryTiming::calls,DiscoveryTiming::total,DiscoveryTiming::max);
+    log(line);previous=now;DiscoveryTiming::calls=DiscoveryTiming::total=DiscoveryTiming::max=0;
+}
+
 static void* klass(const char* ns,const char* name) {
     size_t count=0;auto assemblies=api.domain_get_assemblies(api.domain_get(),&count);
     if(!assemblies||count>4096)return nullptr;
@@ -83,7 +111,8 @@ static bool initialize() {
     RESOLVE(domain_get) RESOLVE(thread_current) RESOLVE(domain_get_assemblies) RESOLVE(assembly_get_image)
     RESOLVE(class_from_name) RESOLVE(class_get_parent) RESOLVE(class_get_method_from_name) RESOLVE(class_get_field_from_name)
     RESOLVE(object_get_class) RESOLVE(runtime_invoke) RESOLVE(class_get_type) RESOLVE(type_get_object) RESOLVE(object_unbox)
-    RESOLVE(field_static_get_value) RESOLVE(field_get_value) RESOLVE(gchandle_new) RESOLVE(gchandle_free) RESOLVE(array_length)
+    RESOLVE(field_static_get_value) RESOLVE(field_get_value) RESOLVE(gchandle_new) RESOLVE(gchandle_free) RESOLVE(gchandle_get_target) RESOLVE(array_length)
+    RESOLVE(field_get_value_object) RESOLVE(class_is_valuetype) RESOLVE(class_value_size)
     RESOLVE(object_new) RESOLVE(array_new) RESOLVE(string_new) RESOLVE(string_chars) RESOLVE(string_length) RESOLVE(field_set_value) RESOLVE(field_set_value_object)
     RESOLVE(class_get_methods) RESOLVE(method_get_name) RESOLVE(method_get_param_count) RESOLVE(method_get_param)
     RESOLVE(type_get_name) RESOLVE(free) RESOLVE(method_get_object)
@@ -98,7 +127,7 @@ static bool initialize() {
     if(!findAll||!aliveMethod||!idMethod||!gameObjectMethod||!activeMethod||!openMethod||!swatchField){failed=true;log("STOP: required picker API not found.\r\n");return false;}
     menuType=api.type_get_object(api.class_get_type(menu));if(!menuType)return false;
     menuTypeHandle=api.gchandle_new(menuType,false);if(!menuTypeHandle)return false;
-    log("GAME THREAD READY: RGB/HEX drawer 0.6.10; no native game-code patches.\r\n");return true;
+    log("GAME THREAD READY: Expanded Colour Picker v1.0.1 RGB/HEX drawer.\r\n");return true;
 }
 #include "drawer.h"
 static void tick() {
@@ -112,33 +141,44 @@ static void tick() {
         initialized=initialize();
         if(!initialized){if(dispatchTime-started>=120000){failed=true;log("STOP: runtime initialization timeout.\r\n");}return;}
     }
+    reportDiscoveryTiming(dispatchTime);
     drawer::update();
     if(failed){drawer::cleanup();return;}
-    static ULONGLONG scanned=0;auto now=GetTickCount64();if(now-scanned<(drawer::menu?500:100))return;scanned=now;
+    if(drawer::menu)return;
+    if(GetForegroundWindow()!=window)return;
+    static ULONGLONG polled=0;auto now=GetTickCount64();if(now-polled<100)return;polled=now;
+    auto target=[](uintptr_t h){return api.gchandle_get_target(h);};
+    auto release=[](uintptr_t h){api.gchandle_free(h);};
+    auto inspect=[](void* candidate){
+        if(failed||drawer::menu)return;
+        auto go=invoke(gameObjectMethod,candidate);if(!go||failed)return;
+        if(boolean(invoke(activeMethod,go))&&boolean(invoke(openMethod,candidate)))drawer::attach(candidate);
+    };
+    pickerCache.poll(target,alive,release,inspect);
+    if(failed){pickerCache.clear(release);drawer::cleanup();return;}
+    if(drawer::menu){discoveryRequested=false;return;}
+    // Reuse live closed menus. Discover on user activation, cache loss, or a
+    // five-second safety fallback for menus created by unobserved input paths.
+    static ULONGLONG lastDiscovery=0;
+    bool due=now>=nextDiscovery||(!pickerCache.count&&now-lastDiscovery>=1000);
+    if(discoveryRequested&&now-lastDiscovery>=250)due=true;
+    if(!due)return;
+    discoveryRequested=false;lastDiscovery=now;nextDiscovery=now+(pickerCache.count?5000:1000);
+    DiscoveryTiming discoveryTiming;
     void* args[]={menuType};void* array=invoke(findAll,nullptr,args);if(!array||failed)return;
     const auto hold=api.gchandle_new(array,false);if(!hold){failed=true;return;}
     const auto count=api.array_length(array);
     if(count>128){api.gchandle_free(hold);failed=true;log("STOP: unexpected menu array size.\r\n");return;}
-    // Unity 6 x64 array header, matching the verified previous project's layout.
     auto items=il2cpp_array_data<void*>(array);
-    std::map<int,bool> current;
-    for(uintptr_t i=0;i<count&&!failed;++i) {
-        void* menu=items[i];if(!alive(menu))continue;
-        auto go=invoke(gameObjectMethod,menu);if(!go)continue;
-        const bool open=boolean(invoke(activeMethod,go))&&boolean(invoke(openMethod,menu));
-        if(open&&!drawer::menu)drawer::attach(menu);
-        const int id=integer(invoke(idMethod,menu));if(id==-1)continue;
-        current[id]=open;auto old=previous.find(id);
-        if(old==previous.end()||old->second!=open) {
-            void* widget=nullptr;api.field_get_value(menu,swatchField,&widget);
-            int capacity=-1; if(alive(widget))capacity=integer(invoke(method(api.object_get_class(widget),"get_MaxNumSwatches",0),widget));
-            char line[200];snprintf(line,sizeof(line),"PICKER id=%d state=%s capacity=%d thread=%lu\r\n",id,open?"OPEN":"CLOSED",capacity,GetCurrentThreadId());log(line);
-        }
+    for(uintptr_t i=0;i<count&&!failed;++i){
+        void* candidate=items[i];if(!alive(candidate)||failed)continue;
+        if(!pickerCache.add(candidate,target,[](void* object){return api.gchandle_new(object,false);})){failed=true;log("STOP: picker cache capacity/root failure.\r\n");break;}
+        inspect(candidate);
     }
     api.gchandle_free(hold);
-    for(const auto& old:previous)if(!current.count(old.first)){char line[100];snprintf(line,sizeof(line),"PICKER id=%d disappeared\r\n",old.first);log(line);}
-    previous=std::move(current);
+    if(failed){pickerCache.clear(release);drawer::cleanup();}
 }
+
 static LRESULT CALLBACK on_message(int code,WPARAM w,LPARAM l) {
     if(code>=0&&w==PM_REMOVE) {
         auto msg=reinterpret_cast<MSG*>(l);
@@ -146,6 +186,8 @@ static LRESULT CALLBACK on_message(int code,WPARAM w,LPARAM l) {
         if(msg->hwnd==window&&msg->message==WM_KEYDOWN&&msg->wParam==VK_TAB&&initialized&&!failed&&!stopping.load()&&api.thread_current()){
             if(drawer::tabKey((GetKeyState(VK_SHIFT)&0x8000)!=0)){msg->message=WM_NULL;msg->wParam=msg->lParam=0;}
         }
+        if(msg->hwnd==window&&(msg->message==WM_LBUTTONUP||
+           (msg->message==WM_KEYUP&&(msg->wParam==VK_RETURN||msg->wParam==VK_SPACE))))discoveryRequested=true;
         if(msg->message==WM_QUIT)stopping.store(true);
         if(msg->hwnd==window&&msg->message==message&&!stopping.load())tick();
     }
@@ -161,10 +203,10 @@ static void run(HMODULE self) {
     auto path=directory+L"\\ColourPicker.log";
     logFile=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(logFile==INVALID_HANDLE_VALUE)return;
-    log("RGB/HEX drawer prototype 0.6.10. Native colour edits only on committed user input.\r\n");
+    log("Expanded Colour Picker v1.0.1. Native colour edits only on committed user input.\r\n");
     for(int i=0;i<30&&!window;++i){EnumWindows(find_window,0);if(!window)Sleep(1000);}
     if(!window){log("STOP: Unity window not found.\r\n");CloseHandle(logFile);logFile=INVALID_HANDLE_VALUE;return;}
-    message=RegisterWindowMessageW(L"TPM.ColourPicker.Drawer.0.6.10");
+    message=RegisterWindowMessageW(L"TPM.ColourPicker.Drawer.0.6.13");
     HHOOK hook=message?SetWindowsHookExW(WH_GETMESSAGE,on_message,nullptr,windowThread):nullptr;
     if(!hook){log("STOP: message hook could not be installed.\r\n");CloseHandle(logFile);logFile=INVALID_HANDLE_VALUE;return;}
     // No Unity calls from this worker. The callback uses only the known window
@@ -172,7 +214,8 @@ static void run(HMODULE self) {
     while(IsWindow(window)&&!stopping.load()){PostMessageW(window,message,0,0);Sleep(50);}
     stopping.store(true);UnhookWindowsHookEx(hook);
     // Keep the Type root until process exit; don't call IL2CPP from this worker
-    // during teardown. No menu pointers or menu roots survive a discovery tick.
+    // during teardown. Bounded picker roots are released on the game thread when
+    // their Unity objects die; remaining roots live until process exit.
     log("Discovery dispatcher stopped (window closed).\r\n");
     // Keep the handle valid to process exit: an already-running callback can
     // finish after UnhookWindowsHookEx returns.

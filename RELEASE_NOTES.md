@@ -1,5 +1,5 @@
-# Expanded-Colour-Picker 0.6.10 — release
+# Expanded Colour Picker v1.0.1
 
-Centralize the Windows x64 IL2CPP array data layout in one documented helper. Retain the approved UI, palettes, tooltips and eyedropper behaviour; no function-key bindings are present.
+Uses the default eyedropper texture filter and reads managed colour values through boxed fields with size checks. The current release logs v1.0.1.
 
-Packaging uses an explicit allowlist and verifies nested player archives. Approved fallback builds are unchanged. See COMPATIBILITY.md for compatibility details and owner-confirmed in-game checks. Source licensing remains undecided.
+The rebuilt DLL passed all 11 bundled tests. The previous compatibility DLL worked in game. The version-labelled build needs an in-game smoke test.

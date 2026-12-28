@@ -8,7 +8,6 @@ static constexpr bool detailedDiagnostics=false;
 struct V2{float x,y;};
 struct V3{float x,y,z;};
 struct Rect{float x,y,w,h;};
-struct Tint{C color;int property;};
 static void *menu=nullptr,*root=nullptr,*tab=nullptr,*toggle=nullptr,*arrow=nullptr,*status=nullptr;
 static void *inputs[4]{},*sinks[4]{},*font=nullptr,*paperSprite=nullptr,*buttonSprite=nullptr,*headerSprite=nullptr;
 static C paperColor{1,1,1,1},buttonColor{1,1,1,1},headerColor{.08f,.63f,.8f,1};
@@ -38,7 +37,22 @@ static const void* typed(void* c,const char* name,int n,unsigned index,const cha
     }}return nullptr;
 }
 static void* ref(void* o,const char* name){void* v=nullptr;auto f=o?field(cls(o),name):nullptr;if(f)api.field_get_value(o,f,&v);return v;}
-template<class T> static T value(void* o,const char* name){T v{};auto f=o?field(cls(o),name):nullptr;if(f)api.field_get_value(o,f,&v);else failed=true;return v;}
+static void* boxedField(void* o,const char* name){
+    auto f=o?field(cls(o),name):nullptr;
+    return f?api.field_get_value_object(f,o):nullptr;
+}
+template<class T> static T value(void* o,const char* name){
+    // IL2CPP owns the destination buffer, even if a game update changes the field size.
+    auto box=boxedField(o,name);
+    auto type=cls(box);
+    unsigned alignment=0;
+    if(type&&api.class_is_valuetype(type)&&api.class_value_size(type,&alignment)==static_cast<int>(sizeof(T))){
+        if(auto data=api.object_unbox(box)){T result{};memcpy(&result,data,sizeof(result));return result;}
+    }
+    failed=true;
+    log("STOP: missing or incompatible picker value field: ");log(name);log("\r\n");
+    return {};
+}
 static void setref(void* o,const char* name,void* v){void* a[]={v};call(o,name,1,a);}
 template<class T> static void set(void* o,const char* name,T v){void* a[]={&v};call(o,name,1,a);}
 static std::string str(void* s){if(!s)return {};int n=api.string_length(s);if(n<0||n>4096)return {};auto p=api.string_chars(s);std::string result;for(int i=0;i<n;++i)result.push_back(p[i]<128?static_cast<char>(p[i]):'?');return result;}
@@ -154,7 +168,7 @@ static int aquariumColour(unsigned op,C& color){
     if(mod&&widget&&!boolean(call(widget,"get_enabled")))return -1;
     return 0;
 }
-static C currentColour(){C c=last;int owner=aquariumColour(0,c);if(owner==0)c=value<Tint>(menu,"_colors").color;return c;}
+static C currentColour(){C c=last;int owner=aquariumColour(0,c);if(owner==0)c=value<C>(boxedField(menu,"_colors"),"Color");return c;}
 static void sync(C c){for(int i=0;i<4;++i){if(boolean(call(inputs[i],"get_isFocused")))continue;auto s=i==3?colour::hextext(c):std::to_string(colour::byte(i==0?c.r:i==1?c.g:c.b));setref(inputs[i],"SetTextWithoutNotify",api.string_new(s.c_str()));}last=c;}
 static void* sprite_of(void* im){auto s=call(im,"get_overrideSprite");return s?s:call(im,"get_sprite");}
 static void applyStockColour(C next){

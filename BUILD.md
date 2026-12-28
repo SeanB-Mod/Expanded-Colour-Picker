@@ -13,7 +13,7 @@ Output: src/build/TPM-ColourPicker.dll. The scripts do not install into the game
 ## Isolated tests
 
 ```powershell
-# The build script above also compiles and runs all ten tests.
+# The build script above also compiles and runs all eleven tests.
 ```
 
 Loader fixtures execute dummy mods in temporary test folders only. Do not place test_host.exe or test_mod.dll in the game directory.
